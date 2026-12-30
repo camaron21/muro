@@ -1,8 +1,5 @@
-const btnPublicar = document.getElementById("btn-publicar");
-const formRecado = document.getElementById("form-recado");
-const inputAutor = document.getElementById("input-autor");
-const inputTexto = document.getElementById("input-texto");
-const muroLista = document.getElementById("muro-lista");
+const lista = document.querySelector("#lista");
+const formulario = document.querySelector("#formulario");
 
 const ESTILOS_TARJETA = [
   "border-warning bg-warning-subtle",
@@ -10,72 +7,86 @@ const ESTILOS_TARJETA = [
   "border-info bg-info-subtle",
 ];
 
-let indiceEstilo = Number(muroLista ? muroLista.dataset.count || 0 : 0) % ESTILOS_TARJETA.length;
-
-function obtenerCsrf() {
-  const meta = document.querySelector('meta[name="csrf-token"]');
-  return meta ? meta.getAttribute("content") : "";
+// Pide a PokeAPI la imagen del Pokémon
+async function imagenDe(pokemon) {
+  const respuesta = await fetch(`https://pokeapi.co/api/v2/pokemon/${pokemon}`);
+  if (!respuesta.ok) {
+    return "";
+  }
+  const datos = await respuesta.json();
+  return datos.sprites.front_default;
 }
 
-function crearTarjeta(autor, texto) {
-  const vacio = document.getElementById("sin-recados");
-  if (vacio) vacio.remove();
+// Pide los recados a la API del muro y los dibuja
+async function cargarRecados() {
+  const respuesta = await fetch("/api/recados/");
+  const recados = await respuesta.json();
+  lista.innerHTML = "";
 
-  const col = document.createElement("div");
-  col.className = "col-md-4";
+  for (let i = 0; i < recados.length; i++) {
+    const recado = recados[i];
+    const estilo = ESTILOS_TARJETA[i % ESTILOS_TARJETA.length];
 
-  const article = document.createElement("article");
-  article.className = `card h-100 shadow-sm ${ESTILOS_TARJETA[indiceEstilo]}`;
-  indiceEstilo = (indiceEstilo + 1) % ESTILOS_TARJETA.length;
+    const li = document.createElement("li");
+    li.className = "col-md-4";
 
-  const body = document.createElement("div");
-  body.className = "card-body";
+    const card = document.createElement("article");
+    card.className = `card h-100 shadow-sm ${estilo}`;
 
-  const h2 = document.createElement("h2");
-  h2.className = "h6 fw-bold text-dark";
-  h2.textContent = autor;
+    const body = document.createElement("div");
+    body.className = "card-body d-flex flex-column align-items-start gap-2";
 
-  const p = document.createElement("p");
-  p.className = "card-text mb-0";
-  p.textContent = texto;
+    const img = document.createElement("img");
+    img.src = await imagenDe(recado.avatar);
+    img.alt = recado.avatar;
+    img.width = 64;
+    img.height = 64;
 
-  body.appendChild(h2);
-  body.appendChild(p);
-  article.appendChild(body);
-  col.appendChild(article);
+    const autor = document.createElement("h2");
+    autor.className = "h6 fw-bold text-dark mb-0";
+    autor.textContent = recado.autor;
 
-  muroLista.prepend(col);
-}
+    const texto = document.createElement("p");
+    texto.className = "card-text mb-0";
+    texto.textContent = recado.texto;
 
-if (btnPublicar && formRecado) {
-  btnPublicar.addEventListener("click", () => {
-    formRecado.classList.toggle("d-none");
-    inputAutor.focus();
-  });
-
-  formRecado.addEventListener("submit", async (evento) => {
-    evento.preventDefault();
-
-    const autor = inputAutor.value.trim();
-    const texto = inputTexto.value.trim();
-    if (!autor || !texto) return;
-
-    const respuesta = await fetch("/api/recados/", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-CSRFToken": obtenerCsrf(),
-      },
-      body: JSON.stringify({ autor, texto, avatar: "pikachu" }),
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = "btn btn-sm btn-outline-danger mt-auto";
+    boton.textContent = `❤️ ${recado.likes}`;
+    boton.addEventListener("click", async () => {
+      await fetch(`/api/recados/${recado.id}/like/`, { method: "POST" });
+      cargarRecados();
     });
 
-    if (!respuesta.ok) return;
-
-    const guardado = await respuesta.json();
-    crearTarjeta(guardado.autor, guardado.texto);
-
-    inputAutor.value = "";
-    inputTexto.value = "";
-    formRecado.classList.add("d-none");
-  });
+    body.append(img, autor, texto, boton);
+    card.append(body);
+    li.append(card);
+    lista.append(li);
+  }
 }
+
+// Publica un recado nuevo
+formulario.addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  const nuevo = {
+    autor: document.querySelector("#autor").value,
+    texto: document.querySelector("#texto").value,
+    avatar: document.querySelector("#avatar").value || "pikachu",
+  };
+
+  const respuesta = await fetch("/api/recados/", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(nuevo),
+  });
+
+  if (respuesta.ok) {
+    document.querySelector("#texto").value = "";
+    cargarRecados();
+  } else {
+    alert("El recado no es válido (vacío o de más de 280 letras).");
+  }
+});
+
+cargarRecados();

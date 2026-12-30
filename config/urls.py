@@ -3,7 +3,8 @@ from django.urls import path
 from recados import views
 
 urlpatterns = [
-    path("", views.inicio, name="inicio"),
-    path("api/recados/", views.crear_recado, name="crear_recado"),
+    path("", views.inicio),
     path("admin/", admin.site.urls),
+    path("api/recados/", views.lista),
+    path("api/recados/<int:id>/like/", views.like),
 ]
